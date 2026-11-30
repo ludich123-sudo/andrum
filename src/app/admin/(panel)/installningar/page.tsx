@@ -1,7 +1,7 @@
 import Flash from '@/components/Flash';
 import { requireStudio } from '@/lib/auth';
 import { db } from '@/lib/db';
-import { DAY_NAMES, getSettings } from '@/lib/settings';
+import { getSettings } from '@/lib/settings';
 import { isTestMode, refreshStripeStatus } from '@/lib/stripe';
 import { bookingBaseUrl, studioAccent } from '@/lib/studio';
 import { TEMPLATE_VARIABLES, TemplateKey, TEMPLATES } from '@/lib/templates';
@@ -9,7 +9,6 @@ import {
   connectStripeAction,
   logoutAction,
   refreshStripeAction,
-  saveHoursAction,
   savePaymentMethodsAction,
   saveProfileAction,
   saveRulesAction,
@@ -49,68 +48,87 @@ export default async function SettingsPage({
       <Flash ok={sp.ok} err={sp.err} />
       {sp.stripe === 'klar' && stripeReady && <div className="notice ok">Stripe är kopplat.</div>}
 
-      <details className="box" id="betalning" open={studio.swish_mode !== 'live' && s.paymentProvider !== 'stripe'}>
+      <details className="box" id="betalning" open>
         <summary>
-          Betalning med Swish
-          {s.paymentProvider === 'stripe' ? (
-            <span className="badge">Kort via Stripe används</span>
+          Betalning
+          {s.paymentMode === 'none' ? (
+            <span className="badge">Ingen onlinebetalning</span>
+          ) : s.paymentMode === 'stripe' ? (
+            <span className="badge ok">Kort via Stripe</span>
           ) : studio.swish_mode === 'live' && studio.swish_cert_pem ? (
-            <span className="badge ok">Live</span>
-          ) : studio.swish_mode === 'demo' ? (
-            <span className="testbadge">Testläge</span>
+            <span className="badge ok">Swish live</span>
           ) : (
-            <span className="badge warn">Inte kopplad</span>
+            <span className="testbadge">Swish testläge</span>
           )}
         </summary>
         <div className="inner">
-          <SwishSettings studio={studio} />
-        </div>
-      </details>
-
-      <details className="box">
-        <summary>
-          Kortbetalning via Stripe <span className="small muted" style={{ fontWeight: 400 }}>(valfritt)</span>
-          {s.paymentProvider === 'stripe' && <span className="badge ok">Används</span>}
-        </summary>
-        <div className="inner">
-          <p className="small muted">
-            Vill du hellre ta betalt med kort, Apple Pay och Google Pay kan du använda Stripe i stället för Swish. De flesta behöver
-            inte det här.
-          </p>
-          <form action={setPaymentProviderAction} className="row mb2">
-            <select name="provider" defaultValue={s.paymentProvider} style={{ maxWidth: 260 }}>
-              <option value="swish">Swish (rekommenderas)</option>
-              <option value="stripe">Kort via Stripe</option>
-            </select>
-            <button className="btn small">Spara</button>
+          <form action={setPaymentProviderAction}>
+            <fieldset className="mb2">
+              <label className="check mb2">
+                <input type="radio" name="provider" value="none" defaultChecked={s.paymentMode === 'none'} />
+                <span>
+                  <strong>Ingen onlinebetalning</strong>
+                  <br />
+                  <span className="small muted">Kunden bokar med namn och e-post och får bekräftelse direkt. Betalning sker på annat sätt.</span>
+                </span>
+              </label>
+              <label className="check mb2">
+                <input type="radio" name="provider" value="swish" defaultChecked={s.paymentMode === 'swish'} />
+                <span>
+                  <strong>Swish</strong>
+                  <br />
+                  <span className="small muted">Kunden betalar med Swish när hon bokar. Kräver Swish Handel – kopplas nedan.</span>
+                </span>
+              </label>
+              <label className="check mb2">
+                <input type="radio" name="provider" value="stripe" defaultChecked={s.paymentMode === 'stripe'} />
+                <span>
+                  <strong>Kort via Stripe</strong>
+                  <br />
+                  <span className="small muted">Kort, Apple Pay och Google Pay. De flesta behöver inte det här.</span>
+                </span>
+              </label>
+            </fieldset>
+            <button className="btn primary small">Spara</button>
           </form>
-          {s.paymentProvider === 'stripe' && (
-            <>
-              {isTestMode() && <div className="notice warn">Stripe testläge: använd testkortet 4242 4242 4242 4242.</div>}
-              {stripeReady ? (
-                <>
-                  <form action={savePaymentMethodsAction} className="mb2">
-                    <label className="field" style={{ maxWidth: 360 }}>
-                      <span>Betalsätt hos Stripe</span>
-                      <select name="paymentMethods" defaultValue={s.paymentMethods}>
-                        <option value="swish">Bara Swish</option>
-                        <option value="swish_card">Swish och kort</option>
-                        <option value="all">Alla betalsätt som är på i Stripe</option>
-                      </select>
-                    </label>
-                    <button className="btn primary small">Spara</button>
-                  </form>
-                  <form action={refreshStripeAction}><button className="btn small">Kontrollera kopplingen</button></form>
-                </>
-              ) : (
-                <div className="row">
-                  <form action={connectStripeAction}><button className="btn primary small">{studio.stripe_account_id ? 'Fortsätt kopplingen' : 'Koppla Stripe'}</button></form>
-                  {studio.stripe_account_id && (
-                    <form action={refreshStripeAction}><button className="btn small">Jag är klar – kontrollera</button></form>
-                  )}
-                </div>
-              )}
-            </>
+
+          <details className="box mt2" open={s.paymentMode === 'swish'}>
+            <summary>Koppla Swish (steg för steg)</summary>
+            <div className="inner">
+              <SwishSettings studio={studio} />
+            </div>
+          </details>
+
+          {s.paymentMode === 'stripe' && (
+            <details className="box mt2" open>
+              <summary>Koppla Stripe</summary>
+              <div className="inner">
+                {isTestMode() && <div className="notice warn">Stripe testläge: använd testkortet 4242 4242 4242 4242.</div>}
+                {stripeReady ? (
+                  <>
+                    <form action={savePaymentMethodsAction} className="mb2">
+                      <label className="field" style={{ maxWidth: 360 }}>
+                        <span>Betalsätt hos Stripe</span>
+                        <select name="paymentMethods" defaultValue={s.paymentMethods}>
+                          <option value="swish">Bara Swish</option>
+                          <option value="swish_card">Swish och kort</option>
+                          <option value="all">Alla betalsätt som är på i Stripe</option>
+                        </select>
+                      </label>
+                      <button className="btn primary small">Spara</button>
+                    </form>
+                    <form action={refreshStripeAction}><button className="btn small">Kontrollera kopplingen</button></form>
+                  </>
+                ) : (
+                  <div className="row">
+                    <form action={connectStripeAction}><button className="btn primary small">{studio.stripe_account_id ? 'Fortsätt kopplingen' : 'Koppla Stripe'}</button></form>
+                    {studio.stripe_account_id && (
+                      <form action={refreshStripeAction}><button className="btn small">Jag är klar – kontrollera</button></form>
+                    )}
+                  </div>
+                )}
+              </div>
+            </details>
           )}
         </div>
       </details>
@@ -147,35 +165,6 @@ export default async function SettingsPage({
             </div>
             <label className="field"><span>Kort beskrivning på bokningssidan</span><textarea name="description" defaultValue={studio.description ?? ''} rows={3} /></label>
             <button className="btn primary">Spara</button>
-          </form>
-        </div>
-      </details>
-
-      <details className="box">
-        <summary>Öppettider för behandlingar</summary>
-        <div className="inner">
-          <p className="small muted">Kunderna kan bara boka behandlingar inom dessa tider, och aldrig när något annat ligger i kalendern.</p>
-          <form action={saveHoursAction}>
-            {s.openingHours.map((h) => (
-              <div key={h.day} className="row mb2" style={{ gap: 10 }}>
-                <label className="check" style={{ width: 120 }}>
-                  <input type="checkbox" name={`open_${h.day}`} defaultChecked={h.open} />
-                  <span>{DAY_NAMES[h.day]}</span>
-                </label>
-                <input type="time" name={`start_${h.day}`} defaultValue={h.start} step={300} style={{ width: 130 }} />
-                <span className="muted">–</span>
-                <input type="time" name={`end_${h.day}`} defaultValue={h.end} step={300} style={{ width: 130 }} />
-              </div>
-            ))}
-            <label className="field" style={{ maxWidth: 320 }}>
-              <span>Visa tider med</span>
-              <select name="slotStepMin" defaultValue={String(s.slotStepMin)}>
-                <option value="15">15 minuters mellanrum</option>
-                <option value="30">30 minuters mellanrum</option>
-                <option value="60">60 minuters mellanrum</option>
-              </select>
-            </label>
-            <button className="btn primary">Spara öppettider</button>
           </form>
         </div>
       </details>

@@ -1,6 +1,6 @@
 import { zonedToUtc, toDateKey, toTimeKey, formatDateTime, weekdayOfKey, mondayOfKey, addDaysKey, weekdayPlural } from '../src/lib/tz';
-import { computeSlots } from '../src/lib/availability';
-import { getSettings } from '../src/lib/settings';
+import { computeSlots, filterServiceSlots } from '../src/lib/availability';
+import { getSettings, payLabel } from '../src/lib/settings';
 import { decideCancellation } from '../src/lib/policy';
 import { buildIcs } from '../src/lib/ics';
 import { formatKr, parseKr, vatIncluded } from '../src/lib/money';
@@ -54,5 +54,26 @@ eq('moms 6', vatIncluded(10600, 6), 600);
 eq('vars', renderVars('Hej {{fornamn}} på {{ studio }}!{{okand}}', { fornamn: 'Anna', studio: 'X' }), 'Hej Anna på X!');
 const mail = renderEmail({ studioName: 'S', accent: '#123456', bodyText: 'Hej <b>', blocks: [{ type: 'button', label: 'Gå', url: 'https://x' }], footer: 'f' });
 eq('escape', mail.html.includes('Hej &lt;b&gt;'), true);
+
+// Egna tider per behandling
+{
+  const now2 = new Date('2026-12-01T06:00:00Z');
+  const c = ['2026-12-01T08:00:00Z', '2026-12-01T09:00:00Z', '2026-12-01T09:30:00Z', '2026-12-01T07:00:00Z', '2026-12-01T09:00:00Z', '2027-06-01T09:00:00Z'].map((x) => new Date(x));
+  const res = filterServiceSlots({
+    candidates: c,
+    busy: [{ start: new Date('2026-12-01T10:30:00Z'), end: new Date('2026-12-01T11:30:00Z') }],
+    durationMin: 60, bufferMin: 15, minNoticeHours: 2, windowDays: 90, now: now2,
+  });
+  // 07:00 för tidigt (2 h framförhållning), 09:30 krockar med 10:30 (60 min + 15 min paus), 09:00 dubblett, 2027 utanför fönstret.
+  eq('behandlingstider filtreras', res.map((d) => d.toISOString()), ['2026-12-01T08:00:00.000Z', '2026-12-01T09:00:00.000Z']);
+}
+eq('obetald bokning: fri avbokning', decideCancellation({ kind: 'appointment', status: 'confirmed', firstStart: start, settings: s2, now: new Date('2026-11-10T16:00:00Z'), paid: false }).allowed, true);
+eq('obetald bokning: ingen återbetalningstext', decideCancellation({ kind: 'class', status: 'confirmed', firstStart: start, settings: s2, now: new Date('2026-11-10T16:00:00Z'), paid: false }).reason.includes('återbetal'), false);
+eq('obetald kurs efter start: nej', decideCancellation({ kind: 'course', status: 'confirmed', firstStart: start, settings: s2, now: new Date('2026-11-11T00:00:00Z'), paid: false }).allowed, false);
+eq('betalläge standard = ingen', getSettings({}).paymentMode, 'none');
+eq('gammal inställning ignoreras', getSettings({ paymentProvider: 'swish' }).paymentMode, 'none');
+eq('ogiltigt läge', getSettings({ paymentMode: 'xyz' }).paymentMode, 'none');
+eq('betaltext utan betalning', payLabel(getSettings({})), '');
+eq('betaltext swish', payLabel(getSettings({ paymentMode: 'swish' })), 'Swish');
 console.log(fails ? `\n${fails} FAIL` : '\nALLA TESTER OK');
 process.exit(fails ? 1 : 0);

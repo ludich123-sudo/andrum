@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import Flash from '@/components/Flash';
 import { requireStudio } from '@/lib/auth';
 import { db } from '@/lib/db';
@@ -10,7 +11,7 @@ export const dynamic = 'force-dynamic';
 const KIND_HELP: Record<string, string> = {
   class: 'Ett pass som bokas ett i taget. Lägg in tider under Kalender → + Pass.',
   course: 'Flera tillfällen som bokas och betalas på en gång. Skapa omgångar under + Kurs.',
-  appointment: 'En-till-en. Kunden väljer själv en ledig tid inom dina öppettider.',
+  appointment: 'En-till-en. Tryck på Välj tider för att klicka i exakt när varje behandling går att boka.',
 };
 
 function ServiceForm({ s, kind }: { s?: Service; kind: Service['kind'] }) {
@@ -106,7 +107,14 @@ export default async function ServicesPage({ searchParams }: { searchParams: Pro
                       {kind !== 'appointment' ? ` · ${s.capacity} platser` : ''}
                     </span>
                   </span>
-                  {!s.active && <span className="badge">Inaktiv</span>}
+                  <span className="row" style={{ gap: 8 }}>
+                    {!s.active && <span className="badge">Inaktiv</span>}
+                    {kind === 'appointment' && (
+                      <Link className="btn primary small" href={`/admin/tjanster/${s.id}`}>
+                        Välj tider
+                      </Link>
+                    )}
+                  </span>
                 </summary>
                 <div className="inner">
                   <ServiceForm s={s} kind={kind} />

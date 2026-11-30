@@ -1,12 +1,13 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import AppointmentPicker from '@/components/AppointmentPicker';
+import { availableServiceSlots } from '@/lib/booking';
 import { db } from '@/lib/db';
 import { formatKr } from '@/lib/money';
 import { getSettings, payLabel } from '@/lib/settings';
 import { getStudioBySlug } from '@/lib/studio';
 import { Service } from '@/lib/types';
-import { addDaysKey, toDateKey, weekdayOfKey, zonedToUtc } from '@/lib/tz';
+import { toDateKey, zonedToUtc } from '@/lib/tz';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,22 +28,30 @@ export default async function AppointmentPage({ params }: { params: Promise<{ sl
   const settings = getSettings(studio.settings);
   const tz = studio.timezone;
 
-  const today = toDateKey(new Date(), tz);
-  const totalDays = Math.min(settings.bookingWindowDays, 120);
+  // Bara de tider studion valt för just den här behandlingen, och som fortfarande är lediga.
+  const now = new Date();
+  const until = new Date(now.getTime() + Math.min(settings.bookingWindowDays, 180) * 86400_000);
+  const slots = await availableServiceSlots(studio, service, now, until, now);
+
+  const slotsByDay: Record<string, string[]> = {};
+  for (const s of slots) {
+    const key = toDateKey(s, tz);
+    (slotsByDay[key] ??= []).push(s.toISOString());
+  }
   const wdFmt = new Intl.DateTimeFormat('sv-SE', { timeZone: tz, weekday: 'short' });
   const mFmt = new Intl.DateTimeFormat('sv-SE', { timeZone: tz, month: 'short' });
-  const days = Array.from({ length: totalDays }, (_, i) => {
-    const key = addDaysKey(today, i);
-    const noon = zonedToUtc(key, '12:00', tz);
-    const oh = settings.openingHours.find((h) => h.day === weekdayOfKey(key));
-    return {
-      key,
-      wd: wdFmt.format(noon).replace('.', ''),
-      d: String(Number(key.slice(8))),
-      m: mFmt.format(noon).replace('.', ''),
-      open: !!oh?.open,
-    };
-  });
+  const days = Object.keys(slotsByDay)
+    .sort()
+    .map((key) => {
+      const noon = zonedToUtc(key, '12:00', tz);
+      return {
+        key,
+        wd: wdFmt.format(noon).replace('.', ''),
+        d: String(Number(key.slice(8))),
+        m: mFmt.format(noon).replace('.', ''),
+        count: slotsByDay[key].length,
+      };
+    });
 
   return (
     <main>
@@ -53,17 +62,32 @@ export default async function AppointmentPage({ params }: { params: Promise<{ sl
       </p>
       {service.description && <p style={{ whiteSpace: 'pre-line' }}>{service.description}</p>}
       <div className="card mt2">
-        <AppointmentPicker
-          slug={slug}
-          serviceId={service.id}
-          tz={tz}
-          days={days}
-          priceLabel={formatKr(service.price_ore)}
-          isFree={service.price_ore <= 0}
-          terms={settings.terms}
-          allowVouchers={settings.allowVouchers}
-          payLabel={payLabel(settings)}
-        />
+        {days.length === 0 ? (
+          <div className="center">
+            <h3>Inga lediga tider just nu</h3>
+            <p className="muted mb0">
+              Nya tider läggs upp löpande.
+              {studio.email ? (
+                <>
+                  {' '}Hör gärna av dig till <a href={`mailto:${studio.email}`}>{studio.email}</a>.
+                </>
+              ) : null}
+            </p>
+          </div>
+        ) : (
+          <AppointmentPicker
+            slug={slug}
+            serviceId={service.id}
+            tz={tz}
+            days={days}
+            slotsByDay={slotsByDay}
+            priceLabel={formatKr(service.price_ore)}
+            isFree={service.price_ore <= 0}
+            terms={settings.terms}
+            allowVouchers={settings.allowVouchers && settings.paymentMode !== 'none'}
+            payLabel={payLabel(settings)}
+          />
+        )}
       </div>
     </main>
   );

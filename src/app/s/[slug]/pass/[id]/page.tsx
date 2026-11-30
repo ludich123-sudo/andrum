@@ -76,7 +76,7 @@ export default async function ClassPage({
               priceLabel={formatKr(session.price_ore)}
               isFree={session.price_ore <= 0}
               terms={settings.terms}
-              allowVouchers={settings.allowVouchers}
+              allowVouchers={settings.allowVouchers && settings.paymentMode !== 'none'}
               payLabel={payLabel(settings)}
               waitlistToken={validOffer?.token ?? null}
               prefillEmail={validOffer?.email}

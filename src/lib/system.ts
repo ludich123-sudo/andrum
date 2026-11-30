@@ -42,7 +42,7 @@ export async function healthChecks(): Promise<Check[]> {
   try {
     const v = await getConfig('schema_version');
     dbOk = !!v;
-    const current = Number(v ?? 0) >= 2;
+    const current = Number(v ?? 0) >= 3;
     checks.push({
       label: 'Databas',
       ok: dbOk && current,

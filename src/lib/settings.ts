@@ -2,7 +2,7 @@
 // kan gå live utan att röra något.
 
 export type PaymentMethods = 'swish' | 'swish_card' | 'all';
-export type PaymentProvider = 'swish' | 'stripe';
+export type PaymentMode = 'none' | 'swish' | 'stripe';
 
 export const PAYMENT_LABEL: Record<PaymentMethods, string> = {
   swish: 'Swish',
@@ -28,8 +28,8 @@ export type StudioSettings = {
   bookingNote: string;
   allowVouchers: boolean;
   paymentMethods: PaymentMethods;
-  /** Swish Handel direkt (standard) eller kort via Stripe. */
-  paymentProvider: PaymentProvider;
+  /** none = ingen onlinebetalning (standard), swish = Swish Handel, stripe = kort via Stripe. */
+  paymentMode: PaymentMode;
 };
 
 export const DAY_NAMES = ['', 'Måndag', 'Tisdag', 'Onsdag', 'Torsdag', 'Fredag', 'Lördag', 'Söndag'];
@@ -57,12 +57,13 @@ export const DEFAULT_SETTINGS: StudioSettings = {
   bookingNote: '',
   allowVouchers: true,
   paymentMethods: 'swish',
-  paymentProvider: 'swish',
+  paymentMode: 'none',
 };
 
 export function getSettings(raw: unknown): StudioSettings {
   const s = (raw && typeof raw === 'object' ? raw : {}) as Partial<StudioSettings>;
   const merged = { ...DEFAULT_SETTINGS, ...s };
+  if (!['none', 'swish', 'stripe'].includes(merged.paymentMode)) merged.paymentMode = 'none';
   const hours = Array.isArray(s.openingHours) ? s.openingHours : DEFAULT_SETTINGS.openingHours;
   merged.openingHours = DEFAULT_SETTINGS.openingHours.map(
     (d) => hours.find((h) => h && h.day === d.day) ?? d,
@@ -72,5 +73,6 @@ export function getSettings(raw: unknown): StudioSettings {
 
 /** Texten "Du betalar med …" för den valda betalningslösningen. */
 export function payLabel(s: StudioSettings): string {
-  return s.paymentProvider === 'stripe' ? PAYMENT_LABEL[s.paymentMethods] : 'Swish';
+  if (s.paymentMode === 'none') return '';
+  return s.paymentMode === 'stripe' ? PAYMENT_LABEL[s.paymentMethods] : 'Swish';
 }

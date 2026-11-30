@@ -17,8 +17,8 @@ import { Booking, Studio } from './types';
 
 export const swishCallbackUrl = () => `${env.appUrl}/api/swish/callback`;
 
-export function paymentProvider(studio: Studio): 'swish' | 'stripe' {
-  return getSettings(studio.settings).paymentProvider === 'stripe' ? 'stripe' : 'swish';
+export function paymentMode(studio: Studio): 'none' | 'swish' | 'stripe' {
+  return getSettings(studio.settings).paymentMode;
 }
 
 export function swishCreds(studio: Studio): SwishCreds | null {

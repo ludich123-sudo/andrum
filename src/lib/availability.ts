@@ -41,3 +41,30 @@ export function computeSlots(input: SlotInput): Date[] {
   }
   return slots;
 }
+
+/**
+ * Behandlingar med egna tider: av de tider studion valt, behåll de som ligger inom
+ * bokningsfönstret och inte krockar med något annat i kalendern.
+ */
+export function filterServiceSlots(input: {
+  candidates: Date[];
+  busy: Busy[];
+  durationMin: number;
+  bufferMin: number;
+  minNoticeHours: number;
+  windowDays: number;
+  now: Date;
+}): Date[] {
+  const earliest = input.now.getTime() + input.minNoticeHours * 3600_000;
+  const latest = input.now.getTime() + input.windowDays * 86400_000;
+  const seen = new Set<number>();
+  return input.candidates
+    .filter((s) => {
+      const t = s.getTime();
+      if (t < earliest || t > latest || seen.has(t)) return false;
+      seen.add(t);
+      const end = t + (input.durationMin + input.bufferMin) * 60_000;
+      return !input.busy.some((b) => b.start.getTime() < end && b.end.getTime() > t);
+    })
+    .sort((a, b) => a.getTime() - b.getTime());
+}

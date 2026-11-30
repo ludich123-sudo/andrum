@@ -292,6 +292,19 @@ create index if not exists bookings_swish_id_idx on bookings(swish_payment_id);
 create index if not exists bookings_swish_ref_idx on bookings(swish_payment_reference);
 
 -- ---------------------------------------------------------------------
+-- Egna bokningsbara tider per behandling (version 3)
+-- ---------------------------------------------------------------------
+create table if not exists service_slots (
+  id         uuid primary key default gen_random_uuid(),
+  studio_id  uuid not null references studios(id) on delete cascade,
+  service_id uuid not null references services(id) on delete cascade,
+  starts_at  timestamptz not null,
+  created_at timestamptz not null default now(),
+  unique (service_id, starts_at)
+);
+create index if not exists service_slots_lookup_idx on service_slots(service_id, starts_at);
+
+-- ---------------------------------------------------------------------
 -- Funktioner
 -- ---------------------------------------------------------------------
 
@@ -559,7 +572,7 @@ declare t text; f text;
 begin
   foreach t in array array['app_config','login_tokens','studios','studio_members','services','series',
     'sessions','customers','vouchers','waitlist','bookings','attendances','email_templates','outbox',
-    'stripe_events','audit_log'] loop
+    'stripe_events','audit_log','service_slots'] loop
     execute format('alter table %I enable row level security', t);
   end loop;
   if exists (select 1 from pg_roles where rolname = 'anon') then
@@ -608,5 +621,5 @@ begin
   end if;
 end $$;
 
-insert into app_config (key, value) values ('schema_version', '2')
+insert into app_config (key, value) values ('schema_version', '3')
 on conflict (key) do update set value = excluded.value, updated_at = now();

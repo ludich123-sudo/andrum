@@ -33,7 +33,7 @@ export const TEMPLATES: Record<TemplateKey, TemplateDef> = {
     eyebrow: 'Bokningsbekräftelse',
     heading: 'Välkommen, {{fornamn}}.',
     preheader: '{{tjanst}}, {{datum}}. Här är din bekräftelse och kalenderfil.',
-    body: 'Din plats är bokad och betald. Allt du behöver veta står här nedan – vi ser fram emot att träffa dig.',
+    body: 'Din plats är bokad. Allt du behöver veta står här nedan – vi ser fram emot att träffa dig.',
     help: 'Skickas direkt när betalningen är klar.',
   },
   course_confirmed: {

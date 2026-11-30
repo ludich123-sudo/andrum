@@ -40,6 +40,7 @@ export default async function ManageBookingPage({
     firstStart: new Date(first.starts_at),
     settings: getSettings(studio.settings),
     now: new Date(),
+    paid: booking.paid_ore > 0 || booking.voucher_ore > 0,
   });
   const st = STATUS[booking.status] ?? STATUS.expired;
 
@@ -112,7 +113,7 @@ export default async function ManageBookingPage({
               <form action={cancel} className="mt2">
                 <p className="small">Är du säker? Det går inte att ångra.</p>
                 <button className="btn danger solid" type="submit">
-                  {decision.refund === 'none' ? 'Ja, avboka utan återbetalning' : 'Ja, avboka'}
+                  {decision.refund === 'none' && booking.paid_ore > 0 ? 'Ja, avboka utan återbetalning' : 'Ja, avboka'}
                 </button>
               </form>
             </details>

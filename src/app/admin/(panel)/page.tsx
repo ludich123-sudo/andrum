@@ -4,6 +4,7 @@ import { recentBookings, revenueSince, sessionsBetween, takenMap } from '@/lib/a
 import { requireStudio } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { formatKr } from '@/lib/money';
+import { getSettings } from '@/lib/settings';
 import { bookingBaseUrl } from '@/lib/studio';
 import { KIND_LABEL } from '@/lib/types';
 import { addDaysKey, capitalize, formatDay, formatDayShort, formatTime, toDateKey, zonedToUtc } from '@/lib/tz';
@@ -31,10 +32,34 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const upcoming = visible.filter((s) => toDateKey(new Date(s.starts_at), tz) !== todayKey);
   const weekBooked = visible.reduce((a, s) => a + (taken.get(s.id) ?? 0), 0);
 
+  // Behandlingar som saknar kommande tider syns inte för kunderna.
+  const { data: apptServices } = await db()
+    .from('services')
+    .select('id, name')
+    .eq('studio_id', studio.id)
+    .eq('kind', 'appointment')
+    .eq('active', true);
+  const { data: futureSlots } = await db()
+    .from('service_slots')
+    .select('service_id')
+    .eq('studio_id', studio.id)
+    .gte('starts_at', new Date().toISOString())
+    .limit(2000);
+  const withSlots = new Set((futureSlots ?? []).map((r: any) => r.service_id));
+  const missingTimes = (apptServices ?? []).filter((x: any) => !withSlots.has(x.id));
+  const mode = getSettings(studio.settings).paymentMode;
+
   const setupSteps = [
-    { done: studio.swish_mode === 'live' && !!studio.swish_cert_pem, label: 'Koppla Swish så att kunderna kan betala (testläge fungerar redan)', href: '/admin/installningar#betalning' },
     { done: !!studio.address && !!studio.email, label: 'Fyll i adress och e-post', href: '/admin/installningar#uppgifter' },
     { done: (servicesCount.count ?? 0) > 0 && sessions.length > 0, label: 'Lägg in ditt första pass eller din första kurs', href: '/admin/kurs/ny' },
+    ...missingTimes.map((x: any) => ({
+      done: false,
+      label: `Välj tider för ${x.name} – annars kan ingen boka den`,
+      href: `/admin/tjanster/${x.id}`,
+    })),
+    ...(mode === 'swish' && !(studio.swish_mode === 'live' && studio.swish_cert_pem)
+      ? [{ done: false, label: 'Koppla Swish så att kunderna kan betala', href: '/admin/installningar#betalning' }]
+      : []),
   ];
   const needsSetup = setupSteps.some((s) => !s.done);
 

@@ -22,6 +22,8 @@ type Props = {
 };
 
 export default function BookingForm(p: Props) {
+  // payLabel = '' betyder ingen onlinebetalning: kunden bokar direkt.
+  const noPayment = p.payLabel === '';
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showCode, setShowCode] = useState(false);
@@ -109,10 +111,10 @@ export default function BookingForm(p: Props) {
         <span className="small muted">{p.terms}</span>
       </label>
       <button className="btn primary block" disabled={busy || p.disabled} type="submit">
-        {busy ? 'Ett ögonblick…' : p.submitLabel ?? (p.isFree ? 'Boka' : `Boka och betala ${p.priceLabel}`)}
+        {busy ? 'Ett ögonblick…' : p.submitLabel ?? (p.isFree || noPayment ? 'Boka' : `Boka och betala ${p.priceLabel}`)}
       </button>
-      {!p.isFree && (
-        <p className="small faint center mt1 mb0">Du betalar säkert med {p.payLabel ?? 'Swish'} via Stripe.</p>
+      {!p.isFree && !noPayment && (
+        <p className="small faint center mt1 mb0">Du betalar säkert med {p.payLabel ?? 'Swish'}.</p>
       )}
     </form>
   );

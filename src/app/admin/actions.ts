@@ -42,7 +42,7 @@ import { connectOnboardingLink, refreshStripeStatus } from '@/lib/stripe';
 import { resetWebhook, runSetup } from '@/lib/system';
 import { TemplateKey, TEMPLATES } from '@/lib/templates';
 import { Service, Session } from '@/lib/types';
-import { addDaysKey, zonedToUtc } from '@/lib/tz';
+import { addDaysKey, toDateKey, toTimeKey, zonedToUtc } from '@/lib/tz';
 
 // ---------- Hjälp ----------
 
@@ -333,10 +333,14 @@ export async function saveServiceAction(f: FormData) {
   };
   if (!row.name) go('/admin/tjanster', { err: 'Ange ett namn.' });
   const res = id
-    ? await db().from('services').update(row).eq('id', id).eq('studio_id', studio.id)
-    : await db().from('services').insert(row);
+    ? await db().from('services').update(row).eq('id', id).eq('studio_id', studio.id).select('id').maybeSingle()
+    : await db().from('services').insert(row).select('id').single();
   if (res.error) go('/admin/tjanster', { err: res.error.message });
   await audit(studio.id, email, id ? 'service.updated' : 'service.created', { name: row.name });
+  // En ny behandling: gå direkt till att välja tider.
+  if (!id && kind === 'appointment' && res.data?.id) {
+    go(`/admin/tjanster/${res.data.id}`, { ok: 'Behandlingen är skapad. Klicka i när den går att boka.' });
+  }
   go('/admin/tjanster', { ok: id ? 'Mallen är sparad.' : 'Mallen är skapad.' });
 }
 
@@ -715,7 +719,7 @@ export async function setSwishModeAction(f: FormData) {
     if (!t.ok) go(SWISH_BACK, { err: `Kan inte gå live ännu: ${t.message}` });
   }
   must(await db().from('studios').update({ swish_mode: mode }).eq('id', studio.id));
-  await patchSettings(studio.id, studio.settings, { paymentProvider: 'swish' });
+  await patchSettings(studio.id, studio.settings, { paymentMode: mode === 'off' ? 'none' : 'swish' });
   await audit(studio.id, email, 'swish.mode', { mode });
   go(SWISH_BACK, {
     ok:
@@ -737,8 +741,115 @@ export async function saveSwishCaAction(f: FormData) {
 
 export async function setPaymentProviderAction(f: FormData) {
   const { studio, email } = await requireStudio();
-  const provider = str(f, 'provider') === 'stripe' ? 'stripe' : 'swish';
-  await patchSettings(studio.id, studio.settings, { paymentProvider: provider });
+  const v = str(f, 'provider');
+  const provider = v === 'stripe' || v === 'swish' ? v : 'none';
+  await patchSettings(studio.id, studio.settings, { paymentMode: provider });
   await audit(studio.id, email, 'settings.payment_provider', { provider });
-  go(SWISH_BACK, { ok: provider === 'stripe' ? 'Kunderna betalar nu med kort via Stripe.' : 'Kunderna betalar nu med Swish.' });
+  go(SWISH_BACK, {
+    ok:
+      provider === 'stripe'
+        ? 'Kunderna betalar nu med kort via Stripe.'
+        : provider === 'swish'
+          ? 'Kunderna betalar nu med Swish.'
+          : 'Ingen onlinebetalning: kunderna bokar direkt och får bekräftelse utan att betala.',
+  });
+}
+
+// ---------- Egna tider per behandling ----------
+
+async function ownAppointmentService(studioId: string, serviceId: string): Promise<Service | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(serviceId)) return null;
+  const { data } = await db()
+    .from('services')
+    .select('*')
+    .eq('id', serviceId)
+    .eq('studio_id', studioId)
+    .eq('kind', 'appointment')
+    .maybeSingle();
+  return (data as Service) ?? null;
+}
+
+const LOCAL_SLOT = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+
+/** Sparar ändringar från veckorutnätet direkt (anropas medan studion klickar). */
+export async function setServiceSlotsAction(
+  serviceId: string,
+  add: string[],
+  remove: string[],
+): Promise<{ ok: boolean; error?: string }> {
+  const { studio } = await requireStudio();
+  const service = await ownAppointmentService(studio.id, serviceId);
+  if (!service) return { ok: false, error: 'Behandlingen finns inte.' };
+  const tz = studio.timezone;
+  const toIso = (k: string) => zonedToUtc(k.slice(0, 10), k.slice(11, 16), tz).toISOString();
+  const adds = add.filter((k) => LOCAL_SLOT.test(k)).slice(0, 500).map(toIso);
+  const removes = remove.filter((k) => LOCAL_SLOT.test(k)).slice(0, 500).map(toIso);
+  if (adds.length) {
+    const { error } = await db()
+      .from('service_slots')
+      .upsert(
+        adds.map((starts_at) => ({ studio_id: studio.id, service_id: service.id, starts_at })),
+        { onConflict: 'service_id,starts_at', ignoreDuplicates: true },
+      );
+    if (error) return { ok: false, error: error.message };
+  }
+  if (removes.length) {
+    const { error } = await db().from('service_slots').delete().eq('service_id', service.id).in('starts_at', removes);
+    if (error) return { ok: false, error: error.message };
+  }
+  return { ok: true };
+}
+
+/** Kopierar en veckas tider till ett antal veckor framåt. */
+export async function copySlotsWeekAction(f: FormData) {
+  const { studio, email } = await requireStudio();
+  const service = await ownAppointmentService(studio.id, str(f, 'service'));
+  if (!service) go('/admin/tjanster', { err: 'Behandlingen finns inte.' });
+  const week = str(f, 'week');
+  const weeks = Math.max(1, Math.min(26, int(f, 'weeks', 4)));
+  const back = `/admin/tjanster/${service!.id}?v=${week}`;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(week)) go(back);
+  const tz = studio.timezone;
+  const from = zonedToUtc(week, '00:00', tz);
+  const to = zonedToUtc(addDaysKey(week, 7), '00:00', tz);
+  const { data } = await db()
+    .from('service_slots')
+    .select('starts_at')
+    .eq('service_id', service!.id)
+    .gte('starts_at', from.toISOString())
+    .lt('starts_at', to.toISOString());
+  const source = (data ?? []).map((r: any) => new Date(r.starts_at));
+  if (!source.length) go(back, { err: 'Den här veckan har inga tider att kopiera.' });
+  const rows: { studio_id: string; service_id: string; starts_at: string }[] = [];
+  for (let w = 1; w <= weeks; w++) {
+    for (const s of source) {
+      // Samma lokala klockslag och veckodag, även över sommartidsbyten.
+      const dateKey = addDaysKey(toDateKey(s, tz), 7 * w);
+      rows.push({ studio_id: studio.id, service_id: service!.id, starts_at: zonedToUtc(dateKey, toTimeKey(s, tz), tz).toISOString() });
+    }
+  }
+  const { error } = await db().from('service_slots').upsert(rows, { onConflict: 'service_id,starts_at', ignoreDuplicates: true });
+  if (error) go(back, { err: error.message });
+  await audit(studio.id, email, 'service_slots.copy', { service: service!.id, week, weeks, count: rows.length });
+  go(back, { ok: `Tiderna är kopierade till ${weeks} ${weeks === 1 ? 'vecka' : 'veckor'} framåt.` });
+}
+
+/** Tar bort alla kommande tider i en vecka. */
+export async function clearSlotsWeekAction(f: FormData) {
+  const { studio } = await requireStudio();
+  const service = await ownAppointmentService(studio.id, str(f, 'service'));
+  if (!service) go('/admin/tjanster', { err: 'Behandlingen finns inte.' });
+  const week = str(f, 'week');
+  const back = `/admin/tjanster/${service!.id}?v=${week}`;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(week)) go(back);
+  const tz = studio.timezone;
+  const from = new Date(Math.max(Date.now(), zonedToUtc(week, '00:00', tz).getTime()));
+  const to = zonedToUtc(addDaysKey(week, 7), '00:00', tz);
+  await db()
+    .from('service_slots')
+    .delete()
+    .eq('service_id', service!.id)
+    .gte('starts_at', from.toISOString())
+    .lt('starts_at', to.toISOString());
+  go(back, { ok: 'Veckans kommande tider är borttagna.' });
 }

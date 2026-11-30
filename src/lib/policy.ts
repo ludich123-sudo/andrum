@@ -13,8 +13,11 @@ export function decideCancellation(opts: {
   firstStart: Date;
   settings: StudioSettings;
   now: Date;
+  /** Har kunden betalat något (pengar eller tillgodo)? Obetalda bokningar kan avbokas fritt. */
+  paid?: boolean;
 }): CancelDecision {
   const { kind, status, firstStart, settings, now } = opts;
+  const paid = opts.paid ?? true;
   if (status !== 'confirmed') {
     return { allowed: false, refund: 'none', reason: 'Bokningen är redan avbokad eller inte genomförd.' };
   }
@@ -29,6 +32,17 @@ export function decideCancellation(opts: {
         kind === 'course'
           ? 'Kursen har redan startat och kan inte längre avbokas.'
           : 'Passet har redan börjat och kan inte längre avbokas.',
+    };
+  }
+
+  if (!paid) {
+    return {
+      allowed: true,
+      refund: 'none',
+      reason:
+        kind === 'course'
+          ? 'Kan du inte gå kursen? Avboka gärna, så kan någon annan få platsen.'
+          : 'Kan du inte komma? Avboka gärna, så kan någon annan få tiden.',
     };
   }
 

@@ -83,7 +83,7 @@ export default async function CoursePage({
               priceLabel={formatKr(s.price_ore)}
               isFree={s.price_ore <= 0}
               terms={settings.terms}
-              allowVouchers={settings.allowVouchers}
+              allowVouchers={settings.allowVouchers && settings.paymentMode !== 'none'}
               payLabel={payLabel(settings)}
               waitlistToken={validOffer?.token ?? null}
               prefillEmail={validOffer?.email}

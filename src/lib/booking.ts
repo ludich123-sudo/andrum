@@ -1,5 +1,5 @@
 // Kärnan: boka, bekräfta, avboka, återbetala, ställa in och flytta.
-import { computeSlots } from './availability';
+import { filterServiceSlots } from './availability';
 import { audit, db, must } from './db';
 import { queueTemplated, toBase64 } from './email';
 import { buildIcs, IcsEvent } from './ics';
@@ -10,7 +10,7 @@ import { createCheckout } from './stripe';
 import {
   abortPendingPayment,
   canRefundMoney,
-  paymentProvider,
+  paymentMode,
   refundBookingPayment,
   startSwishPayment,
   syncPayment,
@@ -59,23 +59,39 @@ export async function getBusy(studioId: string, from: Date, to: Date) {
   return rows.map((r) => ({ start: new Date(r.starts_at), end: new Date(r.blocked_until) }));
 }
 
-export async function slotsForDate(studio: Studio, service: Service, dateKey: string, now = new Date()) {
+/** Lediga tider för en behandling: de tider studion valt, minus allt som redan är bokat. */
+export async function availableServiceSlots(studio: Studio, service: Service, from: Date, to: Date, now = new Date()) {
   const settings = getSettings(studio.settings);
-  const dayStart = zonedToUtc(dateKey, '00:00', studio.timezone);
-  const dayEnd = zonedToUtc(addDaysKey(dateKey, 1), '00:00', studio.timezone);
-  const busy = await getBusy(studio.id, new Date(dayStart.getTime() - 6 * 3600_000), new Date(dayEnd.getTime() + 6 * 3600_000));
-  return computeSlots({
-    dateKey,
-    tz: studio.timezone,
-    openingHours: settings.openingHours,
+  const rows = must(
+    await db()
+      .from('service_slots')
+      .select('starts_at')
+      .eq('service_id', service.id)
+      .gte('starts_at', from.toISOString())
+      .lt('starts_at', to.toISOString())
+      .order('starts_at'),
+  ) as { starts_at: string }[];
+  if (!rows.length) return [];
+  const busy = await getBusy(
+    studio.id,
+    new Date(from.getTime() - 12 * 3600_000),
+    new Date(to.getTime() + 12 * 3600_000),
+  );
+  return filterServiceSlots({
+    candidates: rows.map((r) => new Date(r.starts_at)),
     busy,
     durationMin: service.duration_min,
     bufferMin: service.buffer_min,
-    stepMin: settings.slotStepMin,
     minNoticeHours: settings.minNoticeHours,
     windowDays: settings.bookingWindowDays,
     now,
   });
+}
+
+export async function slotsForDate(studio: Studio, service: Service, dateKey: string, now = new Date()) {
+  const dayStart = zonedToUtc(dateKey, '00:00', studio.timezone);
+  const dayEnd = zonedToUtc(addDaysKey(dateKey, 1), '00:00', studio.timezone);
+  return availableServiceSlots(studio, service, dayStart, dayEnd, now);
 }
 
 export async function getBookingByToken(token: string) {
@@ -188,8 +204,14 @@ export async function startBooking(input: StartBookingInput): Promise<{ url: str
     return { url: `${base}/tack?b=${booking.manage_token}`, bookingId: booking.id };
   }
 
-  // Swish Handel (standard): kunden skickas till vår betalsida med Swish-knapp och QR-kod.
-  if (paymentProvider(studio) === 'swish') {
+  // Ingen onlinebetalning: bokningen bekräftas direkt (kunden betalar på annat sätt).
+  if (paymentMode(studio) === 'none') {
+    await finalizeBooking(booking.id, { paidOre: 0, method: 'ingen onlinebetalning' });
+    return { url: `${base}/tack?b=${booking.manage_token}`, bookingId: booking.id };
+  }
+
+  // Swish Handel: kunden skickas till vår betalsida med Swish-knapp och QR-kod.
+  if (paymentMode(studio) === 'swish') {
     try {
       await startSwishPayment(studio, booking);
     } catch (e: any) {
@@ -366,8 +388,8 @@ export async function sendConfirmation(b: Booking, studio: Studio) {
   if (b.price_ore > 0) {
     rows.push(['Pris', formatKr(b.price_ore)]);
     if (b.voucher_ore > 0) rows.push(['Tillgodo/presentkort', `−${formatKr(b.voucher_ore)}`]);
-    rows.push(['Betalt', `${formatKr(b.paid_ore)}${b.payment_method ? ` (${b.payment_method})` : ''}`]);
     if (b.paid_ore > 0) {
+      rows.push(['Betalt', `${formatKr(b.paid_ore)}${b.payment_method ? ` (${b.payment_method})` : ''}`]);
       rows.push(['Varav moms', `${formatKr(vatIncluded(b.paid_ore, Number(b.vat_rate)))} (${Number(b.vat_rate)} %)`]);
     }
   }
@@ -401,7 +423,11 @@ export async function sendConfirmation(b: Booking, studio: Studio) {
       ['Kund', `${b.customers?.name ?? ''} <${b.customers?.email}>`],
       ...(b.customers?.phone ? ([['Telefon', b.customers.phone]] as [string, string][]) : []),
       ...whenRows(b, studio, sessions).slice(-1),
-      ['Betalt', formatKr(b.paid_ore)],
+      ...(b.paid_ore > 0
+        ? ([['Betalt', `${formatKr(b.paid_ore)}${b.payment_method ? ` (${b.payment_method})` : ''}`]] as [string, string][])
+        : b.price_ore > 0
+          ? ([['Pris', `${formatKr(b.amount_ore)} (ej betalt online)`]] as [string, string][])
+          : []),
       ...(b.note ? ([['Meddelande', b.note]] as [string, string][]) : []),
     ]);
   }
@@ -545,6 +571,7 @@ export async function customerCancel(b: Booking, studio: Studio): Promise<string
     firstStart: new Date(first.starts_at),
     settings: getSettings(studio.settings),
     now: new Date(),
+    paid: b.paid_ore > 0 || b.voucher_ore > 0,
   });
   if (!decision.allowed) throw new BookingError(decision.reason);
   return cancelBooking(b, studio, { by: 'customer', refund: decision.refund });

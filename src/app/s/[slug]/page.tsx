@@ -52,7 +52,7 @@ export default async function StudioPage({ params }: { params: Promise<{ slug: s
             {services.length > 0 && <a href="#behandlingar">Behandlingar</a>}
           </nav>
           <div className="hero-points">
-            <div><b>✓</b> Betala enkelt med {payLabel(settings)}</div>
+            <div><b>✓</b> {settings.paymentMode === 'none' ? 'Boka på under en minut' : `Betala enkelt med ${payLabel(settings)}`}</div>
             <div><b>✓</b> Bekräftelse och påminnelse via mejl</div>
             <div><b>✓</b> Avboka själv via länken i mejlet</div>
           </div>

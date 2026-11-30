@@ -29,7 +29,7 @@ export default async function StudioLayout({
             {studio.name}
             <i>.</i>
           </Link>
-          {studio.swish_mode === 'demo' && getSettings(studio.settings).paymentProvider !== 'stripe' && (
+          {studio.swish_mode === 'demo' && getSettings(studio.settings).paymentMode === 'swish' && (
             <span className="testbadge" title="Inga riktiga betalningar görs">Testläge</span>
           )}
           {studio.email && (
