@@ -38,11 +38,14 @@ export function SideNav({ studioName, platform, superadmin }: { studioName: stri
   );
 }
 
-export function MobileNav() {
+export function MobileNav({ superadmin }: { superadmin?: boolean }) {
   const active = useActive();
+  const items: { href: string; label: string; ic: string; exact?: boolean }[] = superadmin
+    ? [...ITEMS, { href: '/admin/system', label: 'System', ic: '⛭' }]
+    : ITEMS;
   return (
     <nav className="mobile-nav" aria-label="Meny">
-      {ITEMS.map((i) => (
+      {items.map((i) => (
         <Link key={i.href} href={i.href} className={active(i.href, i.exact) ? 'on' : ''}>
           <span className="ic" aria-hidden>
             {i.ic}

@@ -36,7 +36,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
         </form>
       </aside>
       <main className="admin-main">{children}</main>
-      <MobileNav />
+      <MobileNav superadmin={superadmin} />
     </div>
   );
 }
