@@ -17,9 +17,10 @@ export function studioSettings(studio: Studio) {
   return getSettings(studio.settings);
 }
 
-/** Publik adress till studions bokningssida. */
+/** Publik adress till studions bokningssida. Med egen domän blir den kort: https://boka.studio.se */
 export function bookingBaseUrl(studio: Studio): string {
-  if (studio.custom_domain) return `https://${studio.custom_domain}/s/${studio.slug}`;
+  // middleware.ts skriver om boka.studio.se/<väg> till /s/<slug>/<väg>.
+  if (studio.custom_domain) return `https://${studio.custom_domain}`;
   return `${env.appUrl}/s/${studio.slug}`;
 }
 

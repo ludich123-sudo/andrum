@@ -4,7 +4,7 @@ import { requireStudio } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { formatKr, VAT_OPTIONS } from '@/lib/money';
 import { KIND_LABEL, Service } from '@/lib/types';
-import { saveServiceAction } from '../../actions';
+import { deleteServiceAction, saveServiceAction } from '../../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -78,6 +78,16 @@ export default async function ServicesPage({ searchParams }: { searchParams: Pro
   const { data } = await db().from('services').select('*').eq('studio_id', studio.id).order('sort').order('name');
   const services = (data ?? []) as Service[];
   const kinds: Service['kind'][] = ['class', 'course', 'appointment'];
+  const { data: upcomingRows } = await db()
+    .from('sessions')
+    .select('service_id')
+    .eq('studio_id', studio.id)
+    .eq('status', 'scheduled')
+    .gte('starts_at', new Date().toISOString())
+    .not('service_id', 'is', null)
+    .limit(5000);
+  const upcoming = new Map<string, number>();
+  for (const r of (upcomingRows ?? []) as any[]) upcoming.set(r.service_id, (upcoming.get(r.service_id) ?? 0) + 1);
 
   return (
     <>
@@ -118,6 +128,22 @@ export default async function ServicesPage({ searchParams }: { searchParams: Pro
                 </summary>
                 <div className="inner">
                   <ServiceForm s={s} kind={kind} />
+                  <details className="mt2">
+                    <summary className="btn small danger" style={{ listStyle: 'none', display: 'inline-flex' }}>
+                      Ta bort mallen
+                    </summary>
+                    <form action={deleteServiceAction} className="mt1">
+                      <input type="hidden" name="id" value={s.id} />
+                      <p className="small">
+                        Vill du ta bort <strong>{s.name}</strong>? Det går inte att ångra.
+                        {(upcoming.get(s.id) ?? 0) > 0 && (
+                          <> De {upcoming.get(s.id)} kommande {kind === 'appointment' ? 'bokade tiderna' : 'passen'} i kalendern ligger kvar, och alla som bokat behåller sin plats.</>
+                        )}
+                        {kind === 'appointment' && ' Behandlingen försvinner från bokningssidan.'}
+                      </p>
+                      <button className="btn small danger solid" type="submit">Ja, ta bort</button>
+                    </form>
+                  </details>
                 </div>
               </details>
             ))}

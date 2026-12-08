@@ -344,6 +344,21 @@ export async function saveServiceAction(f: FormData) {
   go('/admin/tjanster', { ok: id ? 'Mallen är sparad.' : 'Mallen är skapad.' });
 }
 
+/**
+ * Tar bort en mall. Pass, kurser och bokningar som redan finns ligger kvar
+ * (de har egen titel och tid); bara mallen och behandlingens lediga tider försvinner.
+ */
+export async function deleteServiceAction(f: FormData) {
+  const { studio, email } = await requireStudio();
+  const id = str(f, 'id');
+  const { data: svc } = await db().from('services').select('id, name').eq('id', id).eq('studio_id', studio.id).maybeSingle();
+  if (!svc) go('/admin/tjanster', { err: 'Mallen finns inte längre.' });
+  const { error } = await db().from('services').delete().eq('id', id).eq('studio_id', studio.id);
+  if (error) go('/admin/tjanster', { err: 'Mallen kunde inte tas bort: ' + error.message });
+  await audit(studio.id, email, 'service.deleted', { name: svc!.name });
+  go('/admin/tjanster', { ok: `${svc!.name} är borttagen.` });
+}
+
 // ---------- Pass ----------
 
 export async function createSessionsAction(f: FormData) {
