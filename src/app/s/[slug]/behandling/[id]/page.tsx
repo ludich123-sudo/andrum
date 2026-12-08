@@ -4,6 +4,7 @@ import AppointmentPicker from '@/components/AppointmentPicker';
 import { availableServiceSlots } from '@/lib/booking';
 import { db } from '@/lib/db';
 import { formatKr } from '@/lib/money';
+import { windowEnd } from '@/lib/public';
 import { getSettings, payLabel } from '@/lib/settings';
 import { getStudioBySlug } from '@/lib/studio';
 import { Service } from '@/lib/types';
@@ -30,7 +31,7 @@ export default async function AppointmentPage({ params }: { params: Promise<{ sl
 
   // Bara de tider studion valt för just den här behandlingen, och som fortfarande är lediga.
   const now = new Date();
-  const until = new Date(now.getTime() + Math.min(settings.bookingWindowDays, 180) * 86400_000);
+  const until = windowEnd(settings, now);
   const slots = await availableServiceSlots(studio, service, now, until, now);
 
   const slotsByDay: Record<string, string[]> = {};

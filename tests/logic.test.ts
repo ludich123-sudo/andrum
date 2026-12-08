@@ -5,6 +5,7 @@ import { decideCancellation } from '../src/lib/policy';
 import { buildIcs } from '../src/lib/ics';
 import { formatKr, parseKr, vatIncluded } from '../src/lib/money';
 import { renderEmail, renderVars } from '../src/lib/templates';
+import { sessionVisibility, windowEnd } from '../src/lib/visibility';
 
 let fails = 0;
 const eq = (name: string, a: any, b: any) => {
@@ -75,5 +76,21 @@ eq('gammal inställning ignoreras', getSettings({ paymentProvider: 'swish' }).pa
 eq('ogiltigt läge', getSettings({ paymentMode: 'xyz' }).paymentMode, 'none');
 eq('betaltext utan betalning', payLabel(getSettings({})), '');
 eq('betaltext swish', payLabel(getSettings({ paymentMode: 'swish' })), 'Swish');
+
+// Synlighet: klangskålspasset 12 jan ska synas när det är 35 dagar bort.
+{
+  const nowV = new Date('2026-12-08T12:20:00Z');
+  const base: any = { id: 'x', kind: 'class', status: 'scheduled', series_id: null, starts_at: '2027-01-12T17:00:00Z', ends_at: '2027-01-12T18:00:00Z' };
+  eq('pass 35 dagar bort syns (90 dagar)', sessionVisibility(base, getSettings({}), null, nowV).visible, true);
+  const far = sessionVisibility({ ...base, starts_at: '2027-04-20T17:00:00Z' }, getSettings({}), null, nowV);
+  eq('pass 133 dagar bort syns inte', far.visible, false);
+  console.log('     ', far.text);
+  eq('kort fönster', sessionVisibility(base, getSettings({ bookingWindowDays: 28 }), null, nowV).visible, false);
+  eq('blockerad', sessionVisibility({ ...base, kind: 'block' }, getSettings({}), null, nowV).visible, false);
+  eq('inställt', sessionVisibility({ ...base, status: 'cancelled' }, getSettings({}), null, nowV).visible, false);
+  eq('kurs långt fram syns', sessionVisibility({ ...base, kind: 'course', series_id: 's', starts_at: '2027-06-01T17:00:00Z' }, getSettings({}), { status: 'active' } as any, nowV).visible, true);
+  eq('redan börjat', sessionVisibility({ ...base, starts_at: '2026-12-08T12:00:00Z' }, getSettings({}), null, nowV).visible, false);
+  eq('fönster 90 d', Math.round((windowEnd(getSettings({}), nowV).getTime() - nowV.getTime()) / 86400_000), 90);
+}
 console.log(fails ? `\n${fails} FAIL` : '\nALLA TESTER OK');
 process.exit(fails ? 1 : 0);

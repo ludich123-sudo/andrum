@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { formatKr } from '@/lib/money';
-import { getAppointmentServices, getClasses, getCourses } from '@/lib/public';
+import { getClasses, getCourses, getServiceOffers } from '@/lib/public';
 import { getSettings, payLabel } from '@/lib/settings';
 import { getStudioBySlug } from '@/lib/studio';
 import { formatDay, formatTime, toDateKey, weekdayPlural, capitalize } from '@/lib/tz';
@@ -21,11 +21,13 @@ export default async function StudioPage({ params }: { params: Promise<{ slug: s
   const tz = studio.timezone;
   const settings = getSettings(studio.settings);
 
-  const [courses, classes, services] = await Promise.all([
+  const [courses, classes, offers] = await Promise.all([
     getCourses(studio),
     getClasses(studio),
-    getAppointmentServices(studio),
+    getServiceOffers(studio),
   ]);
+  // Bara behandlingar som faktiskt går att boka visas.
+  const services = offers.filter((o) => o.next);
 
   const byDay = new Map<string, typeof classes>();
   for (const c of classes) {
@@ -136,7 +138,7 @@ export default async function StudioPage({ params }: { params: Promise<{ slug: s
             <h2>Behandlingar</h2>
           </div>
           <div className="stack">
-            {services.map((s) => (
+            {services.map(({ service: s, next }) => (
               <Link key={s.id} href={`/s/${slug}/behandling/${s.id}`} className="card link">
                 <div className="offer">
                   <div className="grow">
@@ -144,6 +146,7 @@ export default async function StudioPage({ params }: { params: Promise<{ slug: s
                     {s.description && <p className="muted small mb0">{s.description}</p>}
                     <div className="meta">
                       <span>{s.duration_min} min</span>
+                      {next && <span>Nästa lediga tid: {formatDay(next, tz)} {formatTime(next, tz)}</span>}
                     </div>
                   </div>
                   <div className="price">{s.price_ore > 0 ? formatKr(s.price_ore) : 'Gratis'}</div>

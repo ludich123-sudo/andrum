@@ -3,14 +3,15 @@ import Flash from '@/components/Flash';
 import { requireStudio } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { formatKr, VAT_OPTIONS } from '@/lib/money';
+import { getServiceOffers } from '@/lib/public';
 import { KIND_LABEL, Service } from '@/lib/types';
 import { deleteServiceAction, saveServiceAction } from '../../actions';
 
 export const dynamic = 'force-dynamic';
 
 const KIND_HELP: Record<string, string> = {
-  class: 'Ett pass som bokas ett i taget. Lägg in tider under Kalender → + Pass.',
-  course: 'Flera tillfällen som bokas och betalas på en gång. Skapa omgångar under + Kurs.',
+  class: 'En mall syns inte för kunderna i sig. Det som syns är passen du lägger in med + Pass.',
+  course: 'En mall syns inte för kunderna i sig. Det som syns är kursomgångarna du skapar med + Kurs.',
   appointment: 'En-till-en. Tryck på Välj tider för att klicka i exakt när varje behandling går att boka.',
 };
 
@@ -86,6 +87,8 @@ export default async function ServicesPage({ searchParams }: { searchParams: Pro
     .gte('starts_at', new Date().toISOString())
     .not('service_id', 'is', null)
     .limit(5000);
+  const offers = await getServiceOffers(studio, { includeInactive: true });
+  const freeCount = new Map(offers.map((o) => [o.service.id, o.count]));
   const upcoming = new Map<string, number>();
   for (const r of (upcomingRows ?? []) as any[]) upcoming.set(r.service_id, (upcoming.get(r.service_id) ?? 0) + 1);
 
@@ -118,7 +121,14 @@ export default async function ServicesPage({ searchParams }: { searchParams: Pro
                     </span>
                   </span>
                   <span className="row" style={{ gap: 8 }}>
-                    {!s.active && <span className="badge">Inaktiv</span>}
+                    {!s.active && <span className="badge">Inaktiv – syns inte</span>}
+                    {kind === 'appointment' && s.active && (
+                      (freeCount.get(s.id) ?? 0) > 0 ? (
+                        <span className="badge ok">{freeCount.get(s.id)} lediga tider</span>
+                      ) : (
+                        <span className="badge warn">Inga tider – syns inte</span>
+                      )
+                    )}
                     {kind === 'appointment' && (
                       <Link className="btn primary small" href={`/admin/tjanster/${s.id}`}>
                         Välj tider

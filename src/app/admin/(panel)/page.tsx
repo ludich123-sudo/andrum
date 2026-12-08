@@ -4,6 +4,7 @@ import { recentBookings, revenueSince, sessionsBetween, takenMap } from '@/lib/a
 import { requireStudio } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { formatKr } from '@/lib/money';
+import { getClasses, getCourses, getServiceOffers, windowEnd } from '@/lib/public';
 import { getSettings } from '@/lib/settings';
 import { bookingBaseUrl } from '@/lib/studio';
 import { KIND_LABEL } from '@/lib/types';
@@ -47,7 +48,26 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     .limit(2000);
   const withSlots = new Set((futureSlots ?? []).map((r: any) => r.service_id));
   const missingTimes = (apptServices ?? []).filter((x: any) => !withSlots.has(x.id));
-  const mode = getSettings(studio.settings).paymentMode;
+  const settings = getSettings(studio.settings);
+  const mode = settings.paymentMode;
+
+  // Vad kunderna ser på bokningssidan just nu – och vad som inte syns.
+  const [pubCourses, pubClasses, offers, laterRes] = await Promise.all([
+    getCourses(studio),
+    getClasses(studio),
+    getServiceOffers(studio, { includeInactive: true }),
+    db()
+      .from('sessions')
+      .select('id, title, starts_at', { count: 'exact' })
+      .eq('studio_id', studio.id)
+      .eq('kind', 'class')
+      .eq('status', 'scheduled')
+      .gte('starts_at', windowEnd(settings).toISOString())
+      .order('starts_at')
+      .limit(1),
+  ]);
+  const laterCount = laterRes.count ?? 0;
+  const laterFirst = (laterRes.data ?? [])[0] as { id: string; title: string; starts_at: string } | undefined;
 
   const setupSteps = [
     { done: !!studio.address && !!studio.email, label: 'Fyll i adress och e-post', href: '/admin/installningar#uppgifter' },
@@ -90,6 +110,63 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           </div>
         </div>
       )}
+
+
+      <div className="card mb3">
+        <div className="row between">
+          <h3 className="mb0">Bokningssidan just nu</h3>
+          <a className="btn small" href={bookingBaseUrl(studio)} target="_blank" rel="noreferrer">Öppna som kund ↗</a>
+        </div>
+        <p className="small muted">Det här kan kunderna se och boka. Kunderna ser {settings.bookingWindowDays} dagar framåt.</p>
+        <div className="stack">
+          <div className="row top">
+            <span className={`badge ${pubCourses.length ? 'ok' : ''}`}>{pubCourses.length ? '✓' : '–'}</span>
+            <span>
+              <strong>Kurser:</strong>{' '}
+              {pubCourses.length
+                ? pubCourses.map((c) => `${c.series.name} (start ${formatDayShort(new Date(c.sessions[0].starts_at), tz)})`).join(', ')
+                : 'inga just nu'}
+            </span>
+          </div>
+          <div className="row top">
+            <span className={`badge ${pubClasses.length ? 'ok' : ''}`}>{pubClasses.length ? '✓' : '–'}</span>
+            <span>
+              <strong>Pass:</strong>{' '}
+              {pubClasses.length
+                ? `${pubClasses.length} st, ${pubClasses
+                    .slice(0, 4)
+                    .map((c) => `${c.session.title} ${formatDayShort(new Date(c.session.starts_at), tz)}`)
+                    .join(', ')}${pubClasses.length > 4 ? ' …' : ''}`
+                : 'inga just nu'}
+            </span>
+          </div>
+          {offers.map(({ service, next, count }) => (
+            <div key={service.id} className="row top">
+              <span className={`badge ${service.active && next ? 'ok' : 'warn'}`}>{service.active && next ? '✓' : '!'}</span>
+              <span>
+                <strong>{service.name}:</strong>{' '}
+                {!service.active ? (
+                  <>avstängd, syns inte. <Link href="/admin/tjanster">Slå på under Mallar</Link></>
+                ) : next ? (
+                  `${count} lediga tider, nästa ${formatDayShort(next, tz)} ${formatTime(next, tz)}`
+                ) : (
+                  <>inga lediga tider, syns inte. <Link href={`/admin/tjanster/${service.id}`}>Välj tider</Link></>
+                )}
+              </span>
+            </div>
+          ))}
+          {laterCount > 0 && laterFirst && (
+            <div className="row top">
+              <span className="badge warn">!</span>
+              <span>
+                <strong>{laterCount} pass längre fram syns inte än</strong> (först: {laterFirst.title}{' '}
+                {formatDayShort(new Date(laterFirst.starts_at), tz)}). De dyker upp automatiskt när de är {settings.bookingWindowDays} dagar
+                bort. <Link href="/admin/installningar">Ändra hur långt fram man kan boka</Link>
+              </span>
+            </div>
+          )}
+        </div>
+      </div>
 
       <div className="grid3 mb3">
         <div className="stat">

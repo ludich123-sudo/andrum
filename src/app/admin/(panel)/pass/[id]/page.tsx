@@ -5,7 +5,10 @@ import { ATT_LABEL, participants, waitlistFor } from '@/lib/admin';
 import { requireStudio } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { formatKr } from '@/lib/money';
-import { KIND_LABEL, Session } from '@/lib/types';
+import { sessionVisibility } from '@/lib/public';
+import { getSettings } from '@/lib/settings';
+import { bookingBaseUrl } from '@/lib/studio';
+import { KIND_LABEL, Series, Session } from '@/lib/types';
 import { capitalize, formatDay, formatTime, toDateKey, toTimeKey } from '@/lib/tz';
 import {
   addParticipantAction,
@@ -40,6 +43,13 @@ export default async function SessionPage({
   const cancelled = s.status === 'cancelled';
   const past = new Date(s.ends_at).getTime() < Date.now();
   const back = `/admin/pass/${s.id}`;
+  let series: Series | null = null;
+  if (s.series_id) {
+    const { data: sr } = await db().from('series').select('*').eq('id', s.series_id).maybeSingle();
+    series = (sr as Series) ?? null;
+  }
+  const vis = sessionVisibility(s, getSettings(studio.settings), series);
+  const publicUrl = s.series_id ? `${bookingBaseUrl(studio)}/kurs/${s.series_id}` : `${bookingBaseUrl(studio)}/pass/${s.id}`;
 
   return (
     <>
@@ -60,6 +70,19 @@ export default async function SessionPage({
       </div>
       <Flash ok={sp.ok} err={sp.err} />
       {cancelled && <div className="notice warn">Det här passet är inställt.</div>}
+      {!cancelled && !past && (s.kind === 'class' || s.kind === 'course') && (
+        <div className={`notice ${vis.visible ? 'ok' : 'warn'}`}>
+          {vis.visible ? '✓ ' : '⚠ '}
+          {vis.text}
+          {vis.visible && (
+            <>
+              {' · '}
+              <a href={publicUrl} target="_blank" rel="noreferrer">Visa som kund</a>
+            </>
+          )}
+        </div>
+      )}
+      {isBlock && <div className="notice info">Blockerad tid. Syns inte för kunder, men gör att ingen kan boka behandling just då.</div>}
 
       {!isBlock && (
         <>

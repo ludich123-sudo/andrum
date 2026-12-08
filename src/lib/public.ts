@@ -1,6 +1,12 @@
 // Data till den publika bokningssidan.
+import { availableServiceSlots } from './booking';
 import { db, must } from './db';
+import { getSettings } from './settings';
+import { windowEnd } from './visibility';
 import { Series, Service, Session, Studio } from './types';
+
+export { sessionVisibility, windowEnd } from './visibility';
+export type { Visibility } from './visibility';
 
 export type CourseOffer = {
   series: Series;
@@ -55,7 +61,8 @@ export async function getCourses(studio: Studio): Promise<CourseOffer[]> {
   return out.sort((a, b) => a.sessions[0].starts_at.localeCompare(b.sessions[0].starts_at));
 }
 
-export async function getClasses(studio: Studio, days = 28): Promise<ClassOffer[]> {
+export async function getClasses(studio: Studio): Promise<ClassOffer[]> {
+  const until = windowEnd(getSettings(studio.settings));
   const sessions = must(
     await db()
       .from('sessions')
@@ -64,7 +71,7 @@ export async function getClasses(studio: Studio, days = 28): Promise<ClassOffer[
       .eq('kind', 'class')
       .eq('status', 'scheduled')
       .gt('starts_at', new Date().toISOString())
-      .lt('starts_at', new Date(Date.now() + days * 86400_000).toISOString())
+      .lt('starts_at', until.toISOString())
       .order('starts_at'),
   ) as Session[];
   const taken = await takenForSessions(sessions.map((s) => s.id));
@@ -82,4 +89,21 @@ export async function getAppointmentServices(studio: Studio): Promise<Service[]>
       .order('sort')
       .order('name'),
   ) as Service[];
+}
+
+export type ServiceOffer = { service: Service; next: Date | null; count: number };
+
+/** Behandlingar med antal lediga tider och nästa lediga tid. */
+export async function getServiceOffers(studio: Studio, opts: { includeInactive?: boolean } = {}): Promise<ServiceOffer[]> {
+  let q = db().from('services').select('*').eq('studio_id', studio.id).eq('kind', 'appointment');
+  if (!opts.includeInactive) q = q.eq('active', true);
+  const services = must(await q.order('sort').order('name')) as Service[];
+  const now = new Date();
+  const until = windowEnd(getSettings(studio.settings), now);
+  return Promise.all(
+    services.map(async (service) => {
+      const slots = await availableServiceSlots(studio, service, now, until, now);
+      return { service, next: slots[0] ?? null, count: slots.length };
+    }),
+  );
 }
