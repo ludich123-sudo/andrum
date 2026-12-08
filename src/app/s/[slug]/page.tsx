@@ -123,16 +123,11 @@ export default async function StudioPage({ params }: { params: Promise<{ slug: s
       <header className="hero bleed">
         <div className="container">
           {studio.logo_url && <img className="logo" src={studio.logo_url} alt={studio.name} />}
-          <span className="eyebrow">Boka din plats</span>
-          <h1>{studio.name}</h1>
-          <span className="serif">{tagline}</span>
+          <h1>
+            {studio.name} <span className="serif">{tagline}</span>
+          </h1>
           {studio.description && <p>{studio.description}</p>}
           <CategoryChips cats={cats} />
-          <div className="hero-points">
-            <div><b>✓</b> {settings.paymentMode === 'none' ? 'Boka på under en minut' : `Betala enkelt med ${payLabel(settings)}`}</div>
-            <div><b>✓</b> Bekräftelse och påminnelse via mejl</div>
-            <div><b>✓</b> Avboka själv via länken i mejlet</div>
-          </div>
         </div>
       </header>
 
@@ -244,8 +239,14 @@ export default async function StudioPage({ params }: { params: Promise<{ slug: s
         />
       )}
 
+      {!empty && (
+        <p className="small faint mt4 mb0">
+          {settings.paymentMode === 'none' ? 'Boka på under en minut' : `Betala med ${payLabel(settings)}`} · Bekräftelse och påminnelse via mejl ·
+          Avboka själv via länken i mejlet
+        </p>
+      )}
       {settings.cancelHoursSingle > 0 && !empty && (
-        <p className="small faint mt4">
+        <p className="small faint mt1">
           {capitalize(
             `kostnadsfri avbokning fram till ${settings.cancelHoursSingle} timmar före pass och behandlingar, och ${settings.cancelDaysCourse} dagar före kursstart.`,
           )}

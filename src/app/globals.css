@@ -463,3 +463,13 @@ textarea.codebox { width: 100%; border: 1px solid var(--line); }
 .filterpill { appearance: none; font: inherit; font-size: 0.88rem; font-weight: 600; display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
 .filterpill:hover { border-color: var(--ink); }
 .filterpill span { color: var(--ink-3); }
+
+/* Kompakt topp: det viktiga (vad man kan boka) syns direkt */
+.hero { padding: 22px 0 26px; }
+.hero h1 { font-size: clamp(1.7rem, 5vw, 2.3rem); line-height: 1.1; letter-spacing: -0.03em; margin: 0; }
+.hero h1 .serif { display: inline; font-size: 0.8em; margin: 0 0 0 6px; font-weight: 400; letter-spacing: 0; white-space: nowrap; }
+.hero p { font-size: 0.95rem; margin: 8px 0 0; }
+.hero .logo { max-height: 40px; margin-bottom: 12px; }
+.hero .tabs, .hero .catchips { margin: 16px 0 0; padding: 0; }
+.catchips button { padding: 7px 14px; font-size: 0.88rem; }
+@media (max-width: 520px) { .hero h1 .serif { display: block; margin: 2px 0 0; } }
