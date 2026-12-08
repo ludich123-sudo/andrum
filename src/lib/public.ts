@@ -91,7 +91,7 @@ export async function getAppointmentServices(studio: Studio): Promise<Service[]>
   ) as Service[];
 }
 
-export type ServiceOffer = { service: Service; next: Date | null; count: number };
+export type ServiceOffer = { service: Service; next: Date | null; count: number; slots: Date[] };
 
 /** Behandlingar med antal lediga tider och nästa lediga tid. */
 export async function getServiceOffers(studio: Studio, opts: { includeInactive?: boolean } = {}): Promise<ServiceOffer[]> {
@@ -103,7 +103,7 @@ export async function getServiceOffers(studio: Studio, opts: { includeInactive?:
   return Promise.all(
     services.map(async (service) => {
       const slots = await availableServiceSlots(studio, service, now, until, now);
-      return { service, next: slots[0] ?? null, count: slots.length };
+      return { service, next: slots[0] ?? null, count: slots.length, slots };
     }),
   );
 }

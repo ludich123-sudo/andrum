@@ -397,3 +397,55 @@ textarea.codebox { width: 100%; border: 1px solid var(--line); }
   .sg-cell { height: 34px; font-size: 0; }
   .sg-time { font-size: 0.68rem; padding-right: 4px; }
 }
+
+/* Bokningssidan: lista / kalender */
+.viewswitch { display: inline-flex; gap: 4px; padding: 4px; margin: 28px 0 0; background: var(--surface); border: 1px solid var(--line); border-radius: 999px; }
+.viewswitch button { appearance: none; border: 0; background: transparent; font: inherit; font-weight: 600; font-size: 0.92rem; color: var(--ink-2); padding: 8px 18px; border-radius: 999px; cursor: pointer; display: inline-flex; gap: 8px; align-items: center; }
+.viewswitch button:hover { color: var(--ink); }
+.viewswitch button.on { background: var(--forest); color: #fff; }
+.viewswitch button.on span { color: var(--lime); }
+
+.bcal { margin-top: 20px; }
+.bcal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.bcal-month { margin: 0; font-family: var(--display); font-size: 1.5rem; letter-spacing: -0.02em; text-transform: capitalize; }
+.bcal-month span { color: var(--ink-3); font-weight: 500; }
+.bcal-nav { appearance: none; width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); font-size: 1.05rem; cursor: pointer; color: var(--ink); }
+.bcal-nav:hover:not(:disabled) { border-color: var(--ink); }
+.bcal-nav:disabled { opacity: 0.35; cursor: default; }
+.bcal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; }
+.bcal-wd { text-align: center; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-3); padding: 4px 0 6px; }
+.bcal-cell { appearance: none; border: 1px solid transparent; background: transparent; font: inherit; color: var(--ink-3); border-radius: 12px; min-height: 52px; padding: 6px 4px; display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: default; min-width: 0; }
+.bcal-cell.empty { visibility: hidden; }
+.bcal-cell .n { font-weight: 600; font-variant-numeric: tabular-nums; font-size: 0.95rem; line-height: 1.2; }
+.bcal-cell.today .n { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.bcal-cell.has { color: var(--ink); background: #e2efdf; cursor: pointer; }
+.bcal-cell.has:hover { border-color: var(--forest-2); }
+.bcal-cell.on { background: var(--forest); color: #fff; }
+.bcal-cell.on .n { color: var(--lime); }
+.bcal-cell.past:not(.has) { opacity: 0.45; }
+.bcal-cell .dots { display: flex; gap: 3px; }
+.dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--mint); }
+.dot.course { background: #b3873f; }
+.dot.treatment { background: #6f8fd6; }
+.bcal-cell.on .dot { box-shadow: 0 0 0 1.5px var(--forest); }
+.bcal-cell .chips { display: none; }
+.bcal-legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 0.82rem; color: var(--ink-2); margin: 10px 4px 0; }
+.bcal-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.bcal-day { margin-top: 22px; }
+.bcal-day .dayname { font-size: 0.72rem; letter-spacing: 0.16em; text-transform: uppercase; color: var(--eyebrow); font-weight: 700; margin: 0 0 8px; }
+.kindtag { display: inline-block; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; padding: 2px 8px; border-radius: 999px; margin-right: 8px; vertical-align: 2px; background: #e3f3e8; color: #1f7a4c; }
+.kindtag.course { background: #f4ecdc; color: #8a6420; }
+.kindtag.treatment { background: #e6ecfa; color: #3d5ca8; }
+
+@media (min-width: 680px) {
+  .bcal-cell { min-height: 92px; align-items: stretch; padding: 8px; }
+  .bcal-cell .n { text-align: left; }
+  .bcal-cell .dots { display: none; }
+  .bcal-cell .chips { display: flex; flex-direction: column; gap: 3px; }
+  .chip { display: block; font-size: 0.7rem; font-weight: 600; text-align: left; padding: 2px 6px; border-radius: 6px; background: #fff; color: var(--ink); border-left: 3px solid var(--mint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .chip.course { border-left-color: #b3873f; }
+  .chip.treatment { border-left-color: #6f8fd6; }
+  .bcal-cell.on .chip { background: rgba(255, 255, 255, 0.12); color: #fff; }
+  .bcal-cell .more { font-size: 0.68rem; color: var(--ink-3); text-align: left; padding-left: 2px; }
+  .bcal-cell.on .more { color: rgba(255, 255, 255, 0.7); }
+}

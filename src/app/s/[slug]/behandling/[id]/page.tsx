@@ -12,8 +12,15 @@ import { toDateKey, zonedToUtc } from '@/lib/tz';
 
 export const dynamic = 'force-dynamic';
 
-export default async function AppointmentPage({ params }: { params: Promise<{ slug: string; id: string }> }) {
+export default async function AppointmentPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ slug: string; id: string }>;
+  searchParams: Promise<{ d?: string }>;
+}) {
   const { slug, id } = await params;
+  const sp = await searchParams;
   const studio = await getStudioBySlug(slug);
   if (!studio || !/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const { data } = await db()
@@ -87,6 +94,7 @@ export default async function AppointmentPage({ params }: { params: Promise<{ sl
             terms={settings.terms}
             allowVouchers={settings.allowVouchers && settings.paymentMode !== 'none'}
             payLabel={payLabel(settings)}
+            initialDate={sp.d}
           />
         )}
       </div>

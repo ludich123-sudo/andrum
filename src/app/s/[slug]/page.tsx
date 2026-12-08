@@ -1,5 +1,7 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import BookingCalendar, { CalEvent } from '@/components/BookingCalendar';
+import ViewSwitch from '@/components/ViewSwitch';
 import { formatKr } from '@/lib/money';
 import { getClasses, getCourses, getServiceOffers } from '@/lib/public';
 import { getSettings, payLabel } from '@/lib/settings';
@@ -28,6 +30,64 @@ export default async function StudioPage({ params }: { params: Promise<{ slug: s
   ]);
   // Bara behandlingar som faktiskt går att boka visas.
   const services = offers.filter((o) => o.next);
+
+  // Samma innehåll som listan, men som händelser i en kalender.
+  const kr = (ore: number) => (ore > 0 ? formatKr(ore) : 'Gratis');
+  const events: CalEvent[] = [];
+  for (const { session, free } of classes) {
+    const st = new Date(session.starts_at);
+    const min = Math.round((new Date(session.ends_at).getTime() - st.getTime()) / 60000);
+    events.push({
+      day: toDateKey(st, tz),
+      time: formatTime(st, tz),
+      title: session.title,
+      sub: `${min} min · ${free <= 0 ? 'Fullbokat – väntelista' : free === 1 ? '1 plats kvar' : `${free} platser kvar`}`,
+      href: `/s/${slug}/pass/${session.id}`,
+      kind: 'class',
+      price: kr(session.price_ore),
+      full: free <= 0,
+    });
+  }
+  for (const { series, sessions, free } of courses) {
+    let priced = false;
+    sessions.forEach((x, i) => {
+      const st = new Date(x.starts_at);
+      if (st.getTime() <= Date.now()) return;
+      const showPrice = !priced;
+      priced = true;
+      events.push({
+        day: toDateKey(st, tz),
+        time: formatTime(st, tz),
+        title: series.name,
+        sub: `Tillfälle ${i + 1} av ${sessions.length} · bokas som hel kurs${free <= 0 ? ' · fullbokad' : ''}`,
+        href: `/s/${slug}/kurs/${series.id}`,
+        kind: 'course',
+        price: showPrice ? kr(series.price_ore) : '',
+        full: free <= 0,
+      });
+    });
+  }
+  for (const { service, slots } of services) {
+    const perDay = new Map<string, Date[]>();
+    for (const d of slots) {
+      const k = toDateKey(d, tz);
+      perDay.set(k, [...(perDay.get(k) ?? []), d]);
+    }
+    for (const [day, list] of perDay) {
+      events.push({
+        day,
+        time: formatTime(list[0], tz),
+        title: service.name,
+        sub: `${service.duration_min} min · ${list.length === 1 ? '1 ledig tid' : `${list.length} lediga tider`}: ${list
+          .slice(0, 4)
+          .map((d) => formatTime(d, tz))
+          .join(', ')}${list.length > 4 ? ' …' : ''}`,
+        href: `/s/${slug}/behandling/${service.id}?d=${day}`,
+        kind: 'treatment',
+        price: kr(service.price_ore),
+      });
+    }
+  }
 
   const byDay = new Map<string, typeof classes>();
   for (const c of classes) {
@@ -68,93 +128,102 @@ export default async function StudioPage({ params }: { params: Promise<{ slug: s
         </div>
       )}
 
-      {courses.length > 0 && (
-        <section id="kurser">
-          <div className="section-title">
-            <h2>Kurser</h2>
-          </div>
-          {courses.map(({ series, sessions, free, started }) => {
-            const first = new Date(sessions[0].starts_at);
-            const last = new Date(sessions[sessions.length - 1].starts_at);
-            return (
-              <Link key={series.id} href={`/s/${slug}/kurs/${series.id}`} className="card link">
-                <div className="offer">
-                  <div className="grow">
-                    <h3>{series.name}</h3>
-                    <div className="meta">
-                      <span>
-                        {sessions.length} tillfällen · {weekdayPlural(first, tz)} {formatTime(first, tz)}
-                      </span>
-                      <span>
-                        {started ? 'Pågår' : 'Start'} {formatDay(first, tz)}
-                        {sessions.length > 1 ? ` – ${formatDay(last, tz)}` : ''}
-                      </span>
-                    </div>
-                    <div className="mt1">{spotsLabel(free)}</div>
-                  </div>
-                  <div className="price">{series.price_ore > 0 ? formatKr(series.price_ore) : 'Gratis'}</div>
+      {!empty && (
+        <ViewSwitch
+          calendar={<BookingCalendar events={events} today={toDateKey(new Date(), tz)} />}
+          list={
+            <>
+            {courses.length > 0 && (
+              <section id="kurser">
+                <div className="section-title">
+                  <h2>Kurser</h2>
                 </div>
-              </Link>
-            );
-          })}
-        </section>
-      )}
+                {courses.map(({ series, sessions, free, started }) => {
+                  const first = new Date(sessions[0].starts_at);
+                  const last = new Date(sessions[sessions.length - 1].starts_at);
+                  return (
+                    <Link key={series.id} href={`/s/${slug}/kurs/${series.id}`} className="card link">
+                      <div className="offer">
+                        <div className="grow">
+                          <h3>{series.name}</h3>
+                          <div className="meta">
+                            <span>
+                              {sessions.length} tillfällen · {weekdayPlural(first, tz)} {formatTime(first, tz)}
+                            </span>
+                            <span>
+                              {started ? 'Pågår' : 'Start'} {formatDay(first, tz)}
+                              {sessions.length > 1 ? ` – ${formatDay(last, tz)}` : ''}
+                            </span>
+                          </div>
+                          <div className="mt1">{spotsLabel(free)}</div>
+                        </div>
+                        <div className="price">{series.price_ore > 0 ? formatKr(series.price_ore) : 'Gratis'}</div>
+                      </div>
+                    </Link>
+                  );
+                })}
+              </section>
+            )}
 
-      {classes.length > 0 && (
-        <section id="pass">
-          <div className="section-title">
-            <h2>Pass</h2>
-            <span className="small faint">Drop-in, boka ett i taget</span>
-          </div>
-          {[...byDay.entries()].map(([day, list]) => (
-            <div key={day} className="daygroup">
-              <p className="dayname">{formatDay(new Date(list[0].session.starts_at), tz)}</p>
-              {list.map(({ session, free }) => (
-                <Link
-                  key={session.id}
-                  href={`/s/${slug}/pass/${session.id}`}
-                  className={`timeitem${free <= 0 ? ' full' : ''}`}
-                >
-                  <span className="time">{formatTime(new Date(session.starts_at), tz)}</span>
-                  <span>
-                    <strong>{session.title}</strong>
-                    <br />
-                    <span className="small muted">
-                      {Math.round((new Date(session.ends_at).getTime() - new Date(session.starts_at).getTime()) / 60000)} min ·{' '}
-                      {free <= 0 ? 'Fullbokat – väntelista' : free === 1 ? '1 plats kvar' : `${free} platser kvar`}
-                    </span>
-                  </span>
-                  <span className="price nowrap">{session.price_ore > 0 ? formatKr(session.price_ore) : 'Gratis'}</span>
-                </Link>
-              ))}
-            </div>
-          ))}
-        </section>
-      )}
-
-      {services.length > 0 && (
-        <section id="behandlingar">
-          <div className="section-title">
-            <h2>Behandlingar</h2>
-          </div>
-          <div className="stack">
-            {services.map(({ service: s, next }) => (
-              <Link key={s.id} href={`/s/${slug}/behandling/${s.id}`} className="card link">
-                <div className="offer">
-                  <div className="grow">
-                    <h3>{s.name}</h3>
-                    {s.description && <p className="muted small mb0">{s.description}</p>}
-                    <div className="meta">
-                      <span>{s.duration_min} min</span>
-                      {next && <span>Nästa lediga tid: {formatDay(next, tz)} {formatTime(next, tz)}</span>}
-                    </div>
-                  </div>
-                  <div className="price">{s.price_ore > 0 ? formatKr(s.price_ore) : 'Gratis'}</div>
+            {classes.length > 0 && (
+              <section id="pass">
+                <div className="section-title">
+                  <h2>Pass</h2>
+                  <span className="small faint">Drop-in, boka ett i taget</span>
                 </div>
-              </Link>
-            ))}
-          </div>
-        </section>
+                {[...byDay.entries()].map(([day, list]) => (
+                  <div key={day} className="daygroup">
+                    <p className="dayname">{formatDay(new Date(list[0].session.starts_at), tz)}</p>
+                    {list.map(({ session, free }) => (
+                      <Link
+                        key={session.id}
+                        href={`/s/${slug}/pass/${session.id}`}
+                        className={`timeitem${free <= 0 ? ' full' : ''}`}
+                      >
+                        <span className="time">{formatTime(new Date(session.starts_at), tz)}</span>
+                        <span>
+                          <strong>{session.title}</strong>
+                          <br />
+                          <span className="small muted">
+                            {Math.round((new Date(session.ends_at).getTime() - new Date(session.starts_at).getTime()) / 60000)} min ·{' '}
+                            {free <= 0 ? 'Fullbokat – väntelista' : free === 1 ? '1 plats kvar' : `${free} platser kvar`}
+                          </span>
+                        </span>
+                        <span className="price nowrap">{session.price_ore > 0 ? formatKr(session.price_ore) : 'Gratis'}</span>
+                      </Link>
+                    ))}
+                  </div>
+                ))}
+              </section>
+            )}
+
+            {services.length > 0 && (
+              <section id="behandlingar">
+                <div className="section-title">
+                  <h2>Behandlingar</h2>
+                </div>
+                <div className="stack">
+                  {services.map(({ service: s, next }) => (
+                    <Link key={s.id} href={`/s/${slug}/behandling/${s.id}`} className="card link">
+                      <div className="offer">
+                        <div className="grow">
+                          <h3>{s.name}</h3>
+                          {s.description && <p className="muted small mb0">{s.description}</p>}
+                          <div className="meta">
+                            <span>{s.duration_min} min</span>
+                            {next && <span>Nästa lediga tid: {formatDay(next, tz)} {formatTime(next, tz)}</span>}
+                          </div>
+                        </div>
+                        <div className="price">{s.price_ore > 0 ? formatKr(s.price_ore) : 'Gratis'}</div>
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              </section>
+            )}
+            </>
+          }
+        />
       )}
 
       {settings.cancelHoursSingle > 0 && !empty && (

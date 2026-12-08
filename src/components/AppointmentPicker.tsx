@@ -14,14 +14,17 @@ type Props = {
   terms: string;
   allowVouchers: boolean;
   payLabel?: string;
+  /** Förvald dag (från kalendern på bokningssidan). */
+  initialDate?: string;
 };
 
 const PAGE = 10;
 
 export default function AppointmentPicker(p: Props) {
-  const [date, setDate] = useState<string>(p.days[0]?.key);
+  const startIdx = Math.max(0, p.days.findIndex((d) => d.key === p.initialDate));
+  const [date, setDate] = useState<string>(p.days[startIdx]?.key);
   const [chosen, setChosen] = useState<string | null>(null);
-  const [offset, setOffset] = useState(0);
+  const [offset, setOffset] = useState(Math.floor(startIdx / PAGE) * PAGE);
 
   const timeFmt = useMemo(
     () => new Intl.DateTimeFormat('sv-SE', { timeZone: p.tz, hour: '2-digit', minute: '2-digit' }),
