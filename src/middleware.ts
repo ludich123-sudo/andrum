@@ -5,10 +5,12 @@ import { NextRequest, NextResponse } from 'next/server';
 
 const cache = new Map<string, { slug: string | null; at: number }>();
 const TTL = 5 * 60_000;
+// Okänd domän kollas om snart, så att en nyss sparad domän fungerar direkt.
+const MISS_TTL = 20_000;
 
 async function slugForHost(host: string): Promise<string | null> {
   const hit = cache.get(host);
-  if (hit && Date.now() - hit.at < TTL) return hit.slug;
+  if (hit && Date.now() - hit.at < (hit.slug ? TTL : MISS_TTL)) return hit.slug;
   const url = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return null;
