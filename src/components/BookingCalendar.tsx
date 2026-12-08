@@ -14,6 +14,8 @@ export type CalEvent = {
   kind: 'class' | 'course' | 'treatment';
   price: string;
   full?: boolean;
+  /** Vilken knapp i toppen händelsen hör till */
+  cat?: string;
 };
 
 const KIND_LABEL: Record<CalEvent['kind'], string> = {

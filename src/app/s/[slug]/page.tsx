@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import BookingCalendar, { CalEvent } from '@/components/BookingCalendar';
+import { CalEvent } from '@/components/BookingCalendar';
+import CategoryChips from '@/components/CategoryChips';
+import { OfferCat } from '@/components/offerFilter';
 import ViewSwitch from '@/components/ViewSwitch';
 import { formatKr } from '@/lib/money';
 import { getClasses, getCourses, getServiceOffers } from '@/lib/public';
@@ -34,6 +36,20 @@ export default async function StudioPage({ params }: { params: Promise<{ slug: s
   // Samma innehåll som listan, men som händelser i en kalender.
   const kr = (ore: number) => (ore > 0 ? formatKr(ore) : 'Gratis');
   const events: CalEvent[] = [];
+  // En knapp per sak som går att boka, i ordningen kurser, pass, behandlingar.
+  const cats: OfferCat[] = [];
+  const catOf = (label: string, kind: OfferCat['kind']) => {
+    const k = label.trim().toLowerCase();
+    let c = cats.find((x) => x.label.trim().toLowerCase() === k);
+    if (!c) {
+      c = { id: `c${cats.length + 1}`, label: label.trim(), kind };
+      cats.push(c);
+    }
+    return c.id;
+  };
+  for (const { series } of courses) catOf(series.name, 'course');
+  for (const { session } of classes) catOf(session.title, 'class');
+  for (const { service } of services) catOf(service.name, 'treatment');
   for (const { session, free } of classes) {
     const st = new Date(session.starts_at);
     const min = Math.round((new Date(session.ends_at).getTime() - st.getTime()) / 60000);
@@ -44,6 +60,7 @@ export default async function StudioPage({ params }: { params: Promise<{ slug: s
       sub: `${min} min · ${free <= 0 ? 'Fullbokat – väntelista' : free === 1 ? '1 plats kvar' : `${free} platser kvar`}`,
       href: `/s/${slug}/pass/${session.id}`,
       kind: 'class',
+      cat: catOf(session.title, 'class'),
       price: kr(session.price_ore),
       full: free <= 0,
     });
@@ -62,6 +79,7 @@ export default async function StudioPage({ params }: { params: Promise<{ slug: s
         sub: `Tillfälle ${i + 1} av ${sessions.length} · bokas som hel kurs${free <= 0 ? ' · fullbokad' : ''}`,
         href: `/s/${slug}/kurs/${series.id}`,
         kind: 'course',
+        cat: catOf(series.name, 'course'),
         price: showPrice ? kr(series.price_ore) : '',
         full: free <= 0,
       });
@@ -84,6 +102,7 @@ export default async function StudioPage({ params }: { params: Promise<{ slug: s
           .join(', ')}${list.length > 4 ? ' …' : ''}`,
         href: `/s/${slug}/behandling/${service.id}?d=${day}`,
         kind: 'treatment',
+        cat: catOf(service.name, 'treatment'),
         price: kr(service.price_ore),
       });
     }
@@ -108,11 +127,7 @@ export default async function StudioPage({ params }: { params: Promise<{ slug: s
           <h1>{studio.name}</h1>
           <span className="serif">{tagline}</span>
           {studio.description && <p>{studio.description}</p>}
-          <nav className="tabs" aria-label="Kategorier">
-            {courses.length > 0 && <a href="#kurser">Kurser</a>}
-            {classes.length > 0 && <a href="#pass">Pass</a>}
-            {services.length > 0 && <a href="#behandlingar">Behandlingar</a>}
-          </nav>
+          <CategoryChips cats={cats} />
           <div className="hero-points">
             <div><b>✓</b> {settings.paymentMode === 'none' ? 'Boka på under en minut' : `Betala enkelt med ${payLabel(settings)}`}</div>
             <div><b>✓</b> Bekräftelse och påminnelse via mejl</div>
@@ -130,7 +145,9 @@ export default async function StudioPage({ params }: { params: Promise<{ slug: s
 
       {!empty && (
         <ViewSwitch
-          calendar={<BookingCalendar events={events} today={toDateKey(new Date(), tz)} />}
+          events={events}
+          cats={cats}
+          today={toDateKey(new Date(), tz)}
           list={
             <>
             {courses.length > 0 && (
@@ -142,7 +159,7 @@ export default async function StudioPage({ params }: { params: Promise<{ slug: s
                   const first = new Date(sessions[0].starts_at);
                   const last = new Date(sessions[sessions.length - 1].starts_at);
                   return (
-                    <Link key={series.id} href={`/s/${slug}/kurs/${series.id}`} className="card link">
+                    <Link key={series.id} href={`/s/${slug}/kurs/${series.id}`} className="card link" data-cat={catOf(series.name, 'course')}>
                       <div className="offer">
                         <div className="grow">
                           <h3>{series.name}</h3>
@@ -179,6 +196,7 @@ export default async function StudioPage({ params }: { params: Promise<{ slug: s
                         key={session.id}
                         href={`/s/${slug}/pass/${session.id}`}
                         className={`timeitem${free <= 0 ? ' full' : ''}`}
+                        data-cat={catOf(session.title, 'class')}
                       >
                         <span className="time">{formatTime(new Date(session.starts_at), tz)}</span>
                         <span>
@@ -204,7 +222,7 @@ export default async function StudioPage({ params }: { params: Promise<{ slug: s
                 </div>
                 <div className="stack">
                   {services.map(({ service: s, next }) => (
-                    <Link key={s.id} href={`/s/${slug}/behandling/${s.id}`} className="card link">
+                    <Link key={s.id} href={`/s/${slug}/behandling/${s.id}`} className="card link" data-cat={catOf(s.name, 'treatment')}>
                       <div className="offer">
                         <div className="grow">
                           <h3>{s.name}</h3>

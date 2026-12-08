@@ -449,3 +449,17 @@ textarea.codebox { width: 100%; border: 1px solid var(--line); }
   .bcal-cell .more { font-size: 0.68rem; color: var(--ink-3); text-align: left; padding-left: 2px; }
   .bcal-cell.on .more { color: rgba(255, 255, 255, 0.7); }
 }
+
+/* Knappar i toppen: en per sak att boka */
+.catchips { flex-wrap: wrap; overflow: visible; }
+.catchips button { appearance: none; font: inherit; font-weight: 600; font-size: 0.92rem; padding: 8px 16px; border-radius: 999px; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; white-space: nowrap;
+  background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.18); color: #fff; }
+.catchips button:hover { border-color: var(--lime); }
+.catchips button.on { background: var(--lime); border-color: var(--lime); color: var(--forest); }
+.catchips button.on .dot { box-shadow: 0 0 0 1.5px var(--forest); }
+.utbud { scroll-margin-top: 80px; }
+.utbud-bar { flex-wrap: wrap; gap: 10px; margin-top: 28px; }
+.utbud-bar .viewswitch { margin-top: 0; }
+.filterpill { appearance: none; font: inherit; font-size: 0.88rem; font-weight: 600; display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+.filterpill:hover { border-color: var(--ink); }
+.filterpill span { color: var(--ink-3); }
